@@ -1,0 +1,7 @@
+goos: linux
+goarch: amd64
+pkg: github.com/iamharshdabas/edge-telemetry-daemon/internal/writer
+cpu: AMD Ryzen 5 5600H with Radeon Graphics         
+BenchmarkDiskWriter-12    	 7592066	       166.5 ns/op	 600.45 MB/s	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/iamharshdabas/edge-telemetry-daemon/internal/writer	1.448s

@@ -1,0 +1,30 @@
+󰣇 Repos/iamharshdabas/edge-telemetry-daemon  main  !? ❯ 
+go run main.go                               go ∩   01:28 
+2026/05/10 01:28:27 Pprof diagnostic server listening on :6060
+2026/05/10 01:28:27 Server started. Send UDP traffic on :8080. Press Ctrl+C to stop and view stats...
+
+=======================================
+       PERFORMANCE AUTOPSY REPORT       
+=======================================
+[EXECUTION METRICS]
+Total Run Time       : 24h0m0.001219672s
+Total Rows Saved     : 81368675
+
+[DATA INGESTION]
+Packets Received     : 16273735
+Bytes Received       : 1627373500 (1551.98 MB)
+
+[DISK STORAGE]
+Packets Written      : 16273735
+Bytes Written        : 1627373500 (1551.98 MB)
+
+[PIPELINE INTEGRITY]
+Internal Drops       : 0 (Perfect Transfer)
+
+Heap Objects (Total) : 920 (Expect < 500 from startup)
+Live Heap RAM        : 646.02 KB
+
+[GARBAGE COLLECTION & MEMORY]
+Total GC Cycles Run  : 0
+>> RESULT: ZERO-ALLOCATION ACHIEVED <<
+=======================================
