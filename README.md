@@ -1,36 +1,36 @@
-# Zero-Allocation Edge Telemetry Daemon
+# Edge Telemetry Daemon
 
-A high-throughput, zero-allocation UDP telemetry ingestion engine written in Go.
+A small UDP telemetry writer written in Go.
 
-The project focus is simple: capture high-frequency hardware sensor arrays (1000Hz+) on low-power edge devices and flush them to disk without ever triggering the Go Garbage Collector (GC).
+It reads high-frequency sensor packets, keeps packet buffers ready ahead of time, and writes the raw bytes to disk.
 
 ## Motivation & Problem Solved
 
-When processing shooting hardware metrics and micro-movements at 1000Hz on constrained edge devices, traditional databases introduce too much overhead. Standard telemetry ingestion often suffers from memory fragmentation and unpredictable Garbage Collection pauses. When the GC stops the world on an edge device, the OS UDP receive buffer overflows, and critical sensor packets are permanently dropped.
+At 1000Hz, even small delays can make UDP packets pile up and drop. A normal database is too much for this write path.
 
-This daemon solves that by bypassing the heap. It uses pre-allocated memory pools and strict binary appending to guarantee absolute continuous uptime, operating as a localized "server per user."
+This daemon keeps the write path simple: read a packet, check it, append it to a file, then reuse the same buffer.
 
 ## What this project does
 
 - Listens for high-frequency UDP telemetry traffic.
-- Eliminates dynamic memory allocation using `sync.Pool` for byte buffers.
-- Rejects stale/out-of-order packets via monotonic timestamp tracking.
-- Flushes data strictly as a continuous Write-Ahead Log (Binary Append) to bypass indexing overhead during ingestion.
-- Provides a standalone sequential Verification CLI to assert data integrity, bounding, and time-monotonicity without loading the file into heap memory.
+- Reuses a fixed set of byte buffers.
+- Rejects old packets using the packet timestamp.
+- Appends raw binary data to `data.bin`.
+- Includes a verification tool for packet shape, value bounds, and timestamp order.
 
 ## Main goal
 
-Optimize for infinite ingestion uptime with a zero-allocation hot path and microsecond latency on constrained hardware.
+Keep UDP ingestion fast and boring on small machines.
 
 ## Out of scope (for now)
 
-This repository intentionally skips traditional database features to prioritize the ingestion bottleneck.
+This repository skips database features because the first job is only to save incoming data.
 
 Features considered out of scope for this daemon:
 
-- **Query Parsing (SQL/PromQL):** Designed for write-heavy edge workloads, not complex read analytics.
-- **Dynamic Compaction / Time-bucketing:** Data is appended raw.
-- **Network Retries:** UDP is utilized as "fire-and-forget" to prevent sender-side blocking.
+- **Query parsing:** No SQL or PromQL.
+- **Compaction:** Data is appended raw.
+- **Network retries:** UDP is fire-and-forget.
 
 ## Setup & Run Locally
 
@@ -40,21 +40,21 @@ Features considered out of scope for this daemon:
 go mod tidy
 ```
 
-1. **Start the Ingestion Server:**
+1. **Start the server:**
 
 ```bash
 go run cmd/server/main.go
 ```
 
-1. **Run the Hardware Simulator (Client):**
-   In a separate terminal, simulate 1000Hz hardware metrics:
+1. **Run the client:**
+   In a separate terminal, send 1000Hz test packets:
 
 ```bash
 go run cmd/client/main.go
 ```
 
-1. **Verify Data Integrity:**
-   Once stopped, run the inspection tool to prove structural alignment and bounds:
+1. **Verify the file:**
+   Once stopped, check packet shape and values:
 
 ```bash
 go run cmd/verify/main.go
@@ -65,9 +65,9 @@ go run cmd/verify/main.go
 Measured on: Linux (amd64), AMD Ryzen 5 5600H
 Date: 2026-05-11
 
-### 24-Hour Stress Autopsy
+### 24-Hour Stress Test
 
-Tested over a continuous 24-hour network barrage, proving the zero-allocation architecture holds up under sustained load:
+Tested over a continuous 24-hour run:
 
 ```text
 =======================================
@@ -117,28 +117,22 @@ PASS
 ok   github.com/iamharshdabas/edge-telemetry-daemon/internal/writer 1.448s
 ```
 
-## How the Architecture Works
+## How it works
 
 ```mermaid
 flowchart TD
 A[Hardware Sensors] -->|UDP Packets 1000Hz| B[OS UDP Read Buffer]
 B --> C[reader.UDPReader]
 
-subgraph memory_bounded_zone["Memory Bounded Zone"]
-C -->|Acquires byte buffer pointer| D[sync Pool]
-C -->|Verifies Monotonic Time| E{Is Packet New?}
+subgraph fixed_buffers["Fixed Buffers"]
+C -->|Gets byte buffer| D[buffer Pool]
+C -->|Checks timestamp| E{Is Packet New?}
 E -->|Yes| F[packetBuffer Channel]
-E -->|No| G[Drop & Return to Pool]
+E -->|No| G[Drop and reuse buffer]
 end
 
 F --> H[writer.DiskWriter]
 H --> I[bufio.Writer 32KB]
 I -->|Periodic Flush| J[(data.bin Binary Append)]
-H -->|Releases| D
+H -->|Returns buffer| D
 ```
-
-## What's Next: The Read Path
-
-Currently, this project successfully solves the **Ingestion and Storage** phases.
-
-The next architectural evolution is to implement the **Query Engine**. Raw binary appending is optimal for zero-allocation writes, but to query telemetry data efficiently, the underlying storage format will need to be adapted to support chunking, time-bucketing, and indexing without compromising the existing high-speed ingestion pipeline.
